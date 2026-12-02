@@ -22,19 +22,64 @@ BeginPackage["EricJamesParfitt`CyclicTagCompiler`"];
 Begin["`Private`"];
 
 
+totalSteps[a_,t_,o_]:=(a^(o+2)+2 t+1)/(a^3+2 t+1)/o;
+
+
+minStepsFormula=
+First@Cases[
+Reduce[
+{D[totalSteps[\[FormalA],\[FormalT],\[FormalO]],\[FormalO]]==
+0,
+\[FormalA]>1,\[FormalT]>0,\[FormalO]>0},
+\[FormalO]],\[FormalO]==x_:>x,{0,Infinity}];
+
+
+bestOffset=Function[{\[FormalA],\[FormalT]},Evaluate@minStepsFormula];
+
+
+divisibilityChecker[bestOffset_][tapeSize_]:=
+Which[
+Divisible[tapeSize,bestOffset-1],
+totalSteps[a,tapeSize,bestOffset-1],
+Divisible[tapeSize,bestOffset],
+totalSteps[a,tapeSize,bestOffset],
+True,
+Infinity]
+
+
+bestTapeSize[a_Integer,t_Integer?NonNegative]:=
+First@
+With[
+{x=Ceiling@bestOffset[a,t]},
+MinimalBy[
+Range[t,t+x-1],
+divisibilityChecker[x]
+]]
+
+
+bestChunks[rule_List,tapeStates_Integer,oldTapeSize_Integer]:=With[{states=maxStates[rule, tapeStates]},
+Round@bestOffset[states,bestTapeSize[states,oldTapeSize]]
+
+
 (* The rule step that writes the new value of a window into its first cell. *)
 cAWindowRule[lhs : {_, rest___} -> rhs_] := lhs -> {rhs, rest}
 
 
-cAWindowRule[rule_,chunks_Integer]:=Replace[Transpose[List@@@Tuples[rule,chunks]],{lhss_,rhss_}:>Catenate[lhss]->Join[rhss,Catenate[lhss][[Length[rhss]+1;;]]]]
+cAWindowRule[chunks_Integer][rules_List]:=Replace[Transpose[List@@@rules],{lhss_,rhss_}:>Catenate[lhss]->Join[rhss,Catenate[lhss][[Length[rhss]+1;;]]]]
 
 
 (* The function step that copies the last cell of a window to its first. *)
 cAWrapStep[states_Integer, diameter_Integer,chunks_Integer] :=
-	{Replace[{_, x___, y_} :> {y, x, y}], states, chunks * diameter}
+	{Replace[{_, x___, y_} :> {y, x, y}], states, chunks + diameter - 1}
 
 
-Options[CellularAutomatonToObliviousRingMachineRule] = {"InfiniteSteps" -> False};
+Options[CellularAutomatonToObliviousRingMachineRule] = {"InfiniteSteps" -> False,"Optimization"->None};
+
+
+chunks=1;
+
+
+#->CellularAutomaton[30][#][[;;-3]]&/@Tuples[{1,0},4]
 
 
 CellularAutomatonToObliviousRingMachineRule[
@@ -43,8 +88,9 @@ CellularAutomatonToObliviousRingMachineRule[
 		tapeStates_Integer : 2,
 		OptionsPattern[]] :=
 	With[{expandedRule = cellularAutomatonRuleExpand[rule]},
+		{chunks=If[OptionValue["Optimization"]==="MultiCells",bestChunks[expandedRule,tapeStates,tapeLength],1]},
 		With[{
-				windowRule = cAWindowRule /@ expandedRule,
+				windowRule = #->CellularAutomaton[rule][#][[;;-3]]&/@Tuples[{1,0},chunks+2],
 				diameter = Length@First@Keys[expandedRule]},
 			If[OptionValue["InfiniteSteps"],
 				Join[
@@ -61,10 +107,15 @@ Options[CellularAutomatonToObliviousRingMachineInit] = Options[CellularAutomaton
 CellularAutomatonToObliviousRingMachineInit[
 		init : {___Integer},
 		r : _Rational | _Integer : 1,
+		states_Integer:2,
 		OptionsPattern[]] :=
-	If[OptionValue["InfiniteSteps"],
-		ArrayPad[init, {cellularAutomatonDiameter[r] - 1, 0}],
-		init]
+	Which[
+		!OptionValue["InfiniteSteps"],
+		init,
+		OptionValue["Optimization"]==="MultiCells",
+		PadRight[init,bestTapeSize[states,Length[init]]],
+		True,
+		ArrayPad[init, {cellularAutomatonDiameter[r] - 1, 0}]]
 
 
 Options[CellularAutomatonToObliviousRingMachineSteps] = Options[CellularAutomatonToObliviousRingMachineRule];
@@ -76,10 +127,21 @@ CellularAutomatonToObliviousRingMachineSteps[
 		tapeLength_Integer?NonNegative,
 		r : _Rational | _Integer : 1,
 		OptionsPattern[]] :=
-	steps * infiniteStepsChecker[OptionValue["InfiniteSteps"], tapeLength, r]
+	steps * If[OptionValue["InfiniteSteps"],
+	 tapeLength + cellularAutomatonDiameter[radius] - 1, tapeLength]
 
 
-Options[DecodeObliviousRingMachineToCellularAutomaton] = Options[CellularAutomatonToObliviousRingMachineRule];
+(* One cellular automaton step is one sweep of the ring machine around its tape. *)
+CellularAutomatonToObliviousRingMachineSteps[
+		steps_Integer?NonNegative,
+		tapeLength_Integer?NonNegative,
+		r : _Rational | _Integer : 1,
+		states_Integer:2,
+		OptionsPattern[]] :=
+	steps Which[!OptionValue["InfiniteSteps"],tapeLength,OptionValue["Optimization"]==="MultiCells",bestTapeSize[states,tapeLength]]
+
+
+Options[DecodeObliviousRingMachineToCellularAutomaton] = {"InfiniteSteps" -> False};
 
 
 (* With "InfiniteSteps" -> True, drop the extra cells and undo the shift of each sweep.
@@ -93,10 +155,17 @@ DecodeObliviousRingMachineToCellularAutomaton[
 			diameter = cellularAutomatonDiameter[r],
 			sweeps = history[[;; ;; Length[First[history]]]]},
 		If[OptionValue["InfiniteSteps"],
-			ResourceFunction["ArraySkew"][sweeps[[All, diameter ;;]], Ceiling[r]],
+			ResourceFunction["ArraySkew"][
+				sweeps[[All, diameter ;;]],
+				Ceiling[r]],
 			MapIndexed[
 				#1[[;; -((diameter - 1) (First[#2] - 1) + 1)]] &,
-				sweeps[[1 ;; UpTo[Quotient[Length@First[history] - 1, diameter - 1] + 1]]]]]]
+				sweeps[[1 ;; 
+					UpTo[
+						Quotient[
+								Length@First[history] - 1, 
+								diameter - 1] + 
+							1]]]]]]
 
 
 End[];

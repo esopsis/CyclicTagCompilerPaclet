@@ -53,11 +53,19 @@ ormToNCTLengths[rule_, tapeLength_Integer, tapeStates_Integer] :=
 (*Cellular automata*)
 
 
+cellularAutomatonFromNumber[rn_Integer?NonNegative, k : _Integer : 2, 
+  r : _Integer | Rational[_, 2] : 1] :=
+ With[{d = 2 r + 1},
+  Thread[
+   Tuples[Range[k - 1, 0, -1], d] ->
+    IntegerDigits[rn, k, k^d]]]
+
+
 cellularAutomatonDiameter[r : _Integer | _Rational] := 2 r + 1
 
 
 cellularAutomatonRuleExpand[{n_Integer?NonNegative, k_Integer : 2, r : _Rational | _Integer : 1}] :=
-	resourceFunction["CellularAutomatonFromNumber"][n, k, r]
+	cellularAutomatonFromNumber[n, k, r]
 
 cellularAutomatonRuleExpand[n_Integer] := cellularAutomatonRuleExpand[{n}]
 
