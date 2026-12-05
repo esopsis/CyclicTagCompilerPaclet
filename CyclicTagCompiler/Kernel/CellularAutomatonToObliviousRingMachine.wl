@@ -22,19 +22,10 @@ BeginPackage["EricJamesParfitt`CyclicTagCompiler`"];
 Begin["`Private`"];
 
 
-totalSteps[a_,t_,o_]:=(a^(o+2)+2 t+1)/(a^3+2 t+1)/o;
+totalSteps[a_,d_,t_,o_]:=t (-2+2 a^(d+o)-d+2 t) / o
 
 
-minStepsFormula=
-First@Cases[
-Reduce[
-{D[totalSteps[\[FormalA],\[FormalT],\[FormalO]],\[FormalO]]==
-0,
-\[FormalA]>1,\[FormalT]>0,\[FormalO]>0},
-\[FormalO]],\[FormalO]==x_:>x,{0,Infinity}];
-
-
-bestOffset=Function[{\[FormalA],\[FormalT]},Evaluate@minStepsFormula];
+minStepsFormula=Replace[\[FormalO],First@Quiet[Solve[D[totalSteps[\[FormalA], \[FormalD], \[FormalT], \[FormalO]], \[FormalO]] == 0, \[FormalO]],Solve::ifun]]
 
 
 divisibilityChecker[bestOffset_][tapeSize_]:=
@@ -58,7 +49,7 @@ divisibilityChecker[x]
 
 
 bestChunks[rule_List,tapeStates_Integer,oldTapeSize_Integer]:=With[{states=maxStates[rule, tapeStates]},
-Round@bestOffset[states,bestTapeSize[states,oldTapeSize]]
+Round@bestOffset[states,bestTapeSize[states,oldTapeSize]]]
 
 
 (* The rule step that writes the new value of a window into its first cell. *)
@@ -74,9 +65,6 @@ cAWrapStep[states_Integer, diameter_Integer,chunks_Integer] :=
 
 
 Options[CellularAutomatonToObliviousRingMachineRule] = {"InfiniteSteps" -> False,"Optimization"->None};
-
-
-chunks=1;
 
 
 #->CellularAutomaton[30][#][[;;-3]]&/@Tuples[{1,0},4]
