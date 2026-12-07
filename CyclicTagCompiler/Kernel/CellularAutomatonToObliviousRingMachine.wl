@@ -22,16 +22,16 @@ BeginPackage["EricJamesParfitt`CyclicTagCompiler`"];
 Begin["`Private`"];
 
 
-naryCyclicTagStepCount[states_,diameter_,tapeSize_,offset_]:=tapeSize (-2+2 states^(diameter+offset)-diameter+2 tapeSize) / offset
+naryCyclicTagStepCount[states_,diameter_,tapeSize_,offset_]:=((tapeSize+diameter - 1)*(2*states^(-2 + diameter + offset) - diameter + 2*(tapeSize+diameter-1))) / offset
 
 
-minStepsFormula=Replace[\[FormalO],First@Quiet[Solve[D[naryCyclicTagStepCount[\[FormalS], \[FormalD], \[FormalT], \[FormalO]], \[FormalO]] == 0, \[FormalO]],Solve::ifun]]
+minStepsFormula=Replace[\[FormalO],First@Quiet[Solve[D[naryCyclicTagStepCount[\[FormalS], \[FormalD], \[FormalT], \[FormalO]], \[FormalO]] == 0, \[FormalO]],Solve::ifun]];
 
 
 bestOffset[states_Integer,diameter_Integer,tapeSize_Integer]:=minStepsFormula/.{\[FormalS]->states,\[FormalD]->diameter,\[FormalT]->tapeSize}
 
 
-divisibilityChecker[bestOffset_,states_Integer,diameter_Intege][tapeSize_]:=
+divisibilityChecker[bestOffset_,states_Integer,diameter_Integers][tapeSize_]:=
 Which[
 Divisible[tapeSize,bestOffset-1],
 naryCyclicTagStepCount[states,diameter,tapeSize,bestOffset-1],
@@ -59,14 +59,31 @@ Round@bestOffset[states,diameter,bestTapeSize[states,diameter,oldTapeSize]]]
 
 
 (* The function step that copies the last cell of a window to its first. *)
-cAWrapStep[states_Integer, diameter_Integer,chunks_Integer] :=
-	{Replace[{_, x___, y_} :> {y, x, y}], states, chunks + diameter - 1}
+cAWrapStep[diameter_Integer,blocks_Integer] :=
+	{{Replace[{_, x___, y_} :> {y, x, y}], {}, diameter},blocks}
+
+
+leftoverTapeEval[rule_,tapeEnd_List,tapeLength_Integer,diameter_Integer]:=Replace[tapeEnd,{x:Repeated[_,{Mod[tapeLength,blocks]+diameter-1}],y___}:>Join[CellularAutomaton[rule,{x}][[;;Mod[tapeLength,blocks]]],{y}]}
+
+
+initialPaddingFill[tapeEnd_List,tapeLength_Integer,diameter_Integer]:=Replace[tapeEnd,{x:Repeated[_,{Mod[tapeLength,blocks]}],y:Repeated[_,Length[tapeEnd]-Mod[tapeLength,blocks]-(diameter-1)],z___}:>{x,Splice[tapeEnd[[-(Length[tapeEnd]-Mod[tapeLength,blocks]-diameter-1);;]]],z}]
+
+
+cAWrapPart1[rule_,tapeLength_Integer,diameter_Integer,blocks_Integer]]:=
+	With[{readWidth=Min[blocks+diameter-1,Mod[tapeLength,blocks]+2(diameter-1]},
+		{{tapeEnd|->initialPaddingFill[leftoverTapeEval[rule,tapeEnd,tapeLength,diameter],tapeLength,diameter],{},readWidth},blocks}]
 
 
 Options[CellularAutomatonToObliviousRingMachineRule] = {"InfiniteSteps" -> False,"Optimization"->"MultiCells"};
 
 
-cAWindowRule[rule_,blocks_]:=#->Join[CellularAutomaton[rule][#][[;;blocks]],#[[blocks+1;;]]]&/@Tuples[{1,0},blocks+2]
+cAWindowRule[rule,Mod[tapeLength,blocks]+diameter-1]
+
+
+cAWindowRule[rule_,tapeStates_Integer,blocks_Integer,diameter_Integer]:={#->Join[CellularAutomaton[rule][#][[;;blocks]],#[[blocks+1;;]]]&/@Tuples[Range[0,maxStates[rule,tapeStates]],blocks+diameter-1],blocks}
+
+
+cAWindowRule[rule_,tapeStates_Integer,blocks_Integer,diameter_Integer]:={Replace[{x:Repeated[_,{diameter}],___}:>Join{CellularAutomaton[rule,{x}][[;;blocks]]}]}
 
 
 CellularAutomatonToObliviousRingMachineRule[
@@ -78,12 +95,13 @@ CellularAutomatonToObliviousRingMachineRule[
 		{diameter = Length@First@Keys[expandedRule]},
 		{blocks=If[OptionValue["Optimization"]==="MultiCells",bestBlocks[expandedRule,tapeStates,diameter,tapeLength],1]},
 		With[{
-				windowRule = cAWindowRule[rule, blocks]},
+				windowRule = cAWindowRule[rule, blocks, diameter]},
 			If[OptionValue["InfiniteSteps"],
 				Join[
 					Table[
-						cAWrapStep[maxStates[expandedRule, tapeStates], diameter, blocks], 
-						blocks * diameter - 1],
+							cAWrapStep[diameter, blocks, diameter], 
+							diameter - 1],
+					{{cAWindowRule[expandedRule,tapeStates,Mod[tapeLength,blocks]],blocks}},
 					Table[windowRule, tapeLength-(blocks-1)]],
 				{windowRule}]]]
 
@@ -115,7 +133,7 @@ CellularAutomatonToObliviousRingMachineSteps[
 		r : _Rational | _Integer : 1,
 		states_Integer:2,
 		OptionsPattern[]] :=
-	steps Which[!OptionValue["InfiniteSteps"],tapeLength,OptionValue["Optimization"]==="MultiCells",True,bestTapeSize[states,tapeLength]]
+	steps Which[!OptionValue["InfiniteSteps"],tapeLength,OptionValue["Optimization"]==="MultiCells",True,bestTapeSize[states,tapeLength]/bestTapeSize[states,cellularAutomatonDiameter[r],tapeLength]]
 
 
 Options[DecodeObliviousRingMachineToCellularAutomaton] = {"InfiniteSteps" -> False};
