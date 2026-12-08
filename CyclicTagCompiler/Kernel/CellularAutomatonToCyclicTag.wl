@@ -23,8 +23,10 @@ caRepresentativeORMRule[k_Integer, r_, tapeLength_Integer, opts___] :=
 		FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineRule]]]
 
 
+(* Both stages take an "Optimization" option, so their option lists are merged into one list whose
+   "Optimization" asks for the optimizations of both. Each stage then picks out its own. *)
 Options[CellularAutomatonToCyclicTagRule] =
-	Join[
+	joinOptions[
 		Options[CellularAutomatonToObliviousRingMachineRule],
 		Options[ObliviousRingMachineToCyclicTagRule]];
 
@@ -69,7 +71,7 @@ CellularAutomatonToCyclicTagSteps[
 		r : _Rational | _Integer : 1,
 		opts : OptionsPattern[]] :=
 	ObliviousRingMachineToCyclicTagSteps[
-		CellularAutomatonToObliviousRingMachineSteps[steps, tapeLength, r,
+		CellularAutomatonToObliviousRingMachineSteps[steps, tapeLength, r, k,
 			FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineSteps]]],
 		caRepresentativeORMRule[k, r, tapeLength, opts],
 		infiniteStepsChecker[OptionValue["InfiniteSteps"], tapeLength, r],
@@ -94,6 +96,7 @@ DecodeCyclicTagToCellularAutomaton[
 			k,
 			FilterRules[{opts}, Options[DecodeCyclicTagToObliviousRingMachine]]],
 		r,
+		k,
 		FilterRules[{opts}, Options[DecodeObliviousRingMachineToCellularAutomaton]]]
 
 

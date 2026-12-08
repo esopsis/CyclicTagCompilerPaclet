@@ -30,6 +30,61 @@ compiledTargetSystem[mod6_] := If[TrueQ[mod6], "Rule110", Automatic]
 
 
 (* ::Section:: *)
+(*The "Optimization" option*)
+
+
+(* ::Text:: *)
+(*Each compilation stage has its own optimizations, and a chain of stages takes one "Optimization"*)
+(*option for all of them. A setting names the optimizations to use: one name, a list of names,*)
+(*All for every one the compiler has, or None for none of them. A stage looks for its own name and*)
+(*ignores the rest, so the same setting can be handed to every stage of a chain unchanged.*)
+
+
+(* The optimizations the compiler implements. *)
+$optimizations = {"DeletedSymbolsHighest", "MultiCells"};
+
+
+(* Settings that name an optimization the compiler does not have are not implemented. *)
+optimizationSettingQ[All | None] = True;
+
+optimizationSettingQ[optimization_String] := MemberQ[$optimizations, optimization];
+
+optimizationSettingQ[optimizations : {___String}] := SubsetQ[$optimizations, optimizations];
+
+optimizationSettingQ[_] = False;
+
+
+(* Whether a setting asks for one particular optimization. *)
+optimizationQ[All, _String] = True;
+
+optimizationQ[None, _String] = False;
+
+optimizationQ[setting_String, optimization_String] := setting === optimization;
+
+optimizationQ[setting : {___String}, optimization_String] := MemberQ[setting, optimization];
+
+optimizationQ[_, _String] = False;
+
+
+(* The settings a chain of stages asks for, together. *)
+optimizationSettingUnion[settings_List] :=
+	Union @ Flatten[settings /. {All -> $optimizations, None -> {}}]
+
+
+(* Chaining stages gives one "Optimization" option covering all of them, so their option lists are
+   merged instead of joined: joining would leave one "Optimization" entry per stage, and only the
+   first of those would ever be read. *)
+joinOptions[optionLists___List] :=
+	With[{joined = Join[optionLists]},
+		With[{settings = Cases[joined, Rule["Optimization", setting_] :> setting]},
+			If[settings === {},
+				joined,
+				Append[
+					DeleteCases[joined, Rule["Optimization", _]],
+					"Optimization" -> optimizationSettingUnion[settings]]]]]
+
+
+(* ::Section:: *)
 (*n-ary cyclic tag rules*)
 
 

@@ -93,7 +93,7 @@ NaryCyclicTagToCyclicTagRule[rule : {___?nctRulePartQ}, opts:OptionsPattern[]] :
 					PadRight[#, states, {{}}]& /@ myDeleteColumns[rule, deleteds[rule] + 1],
 					{2}],
 					{} -> {{}}]]/;
-		OptionValue["Optimization"] ==="DeletedSymbolsHighest"
+		optimizationQ[OptionValue["Optimization"], "DeletedSymbolsHighest"]
 
 
 Options[NaryCyclicTagToCyclicTagInit] = Options[NaryCyclicTagToCyclicTagRule];
@@ -105,7 +105,7 @@ NaryCyclicTagToCyclicTagInit[init : {___Integer?NonNegative}, nCTRule : {___?nct
 				replacements[
 					nCTRule,
 					FilterRules[{opts}, Options[replacements]]]]/;
-		OptionValue["Optimization"] === "DeletedSymbolsHighest"
+		optimizationQ[OptionValue["Optimization"], "DeletedSymbolsHighest"]
 
 
 decodeTape[states_Integer, blockSize_Integer][tape_List] :=
@@ -124,7 +124,7 @@ DecodeCyclicTagToNaryCyclicTag[history : {___List}, nCTRule : {___?nctRulePartQ}
 			decodeTape[
 				myReplacedStates,blockSize] /@ 
 					history[[;; All ;; Max[blockSize, 1]]]]/;
-	OptionValue["Optimization"] === "DeletedSymbolsHighest"
+	optimizationQ[OptionValue["Optimization"], "DeletedSymbolsHighest"]
 
 
 End[];

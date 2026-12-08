@@ -238,7 +238,7 @@ VerificationTest[
 
 VerificationTest[
 	CellularAutomatonToObliviousRingMachineSteps[4, 6, 3/2, "InfiniteSteps" -> True],
-	36,
+	20,
 	TestID -> "Regression-CA-ORMSteps-1"
 ]
 
@@ -256,7 +256,7 @@ VerificationTest[
 
 VerificationTest[
 	regressionHash[CellularAutomatonToCyclicTagRule[110, 4, 2, "InfiniteSteps" -> True]],
-	"f4f8bbaa367d1dc21cd0d2a5a8a8bcdeb25b39dfba0af6212ac1fdf58955be95",
+	"4e5747e059dd1ec054b835ac2ab7b03292492dfeb80d4c45922c868282585780",
 	TestID -> "Regression-CA-Rule-2"
 ]
 
@@ -292,7 +292,7 @@ VerificationTest[
 
 VerificationTest[
 	CellularAutomatonToCyclicTagSteps[3, 5, 2, 1/2, "InfiniteSteps" -> True],
-	504,
+	348,
 	TestID -> "Regression-CA-Steps-2"
 ]
 

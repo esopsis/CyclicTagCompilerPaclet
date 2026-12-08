@@ -31,8 +31,9 @@ caViaObliviousRingMachine[{n_, k_, r_}, init_, t_, opts___] :=
 		ormEvolve[
 			CellularAutomatonToObliviousRingMachineRule[{n, k, r}, Length[init], k, opts],
 			CellularAutomatonToObliviousRingMachineInit[init, r, opts],
-			CellularAutomatonToObliviousRingMachineSteps[t, Length[init], r, opts]],
+			CellularAutomatonToObliviousRingMachineSteps[t, Length[init], r, k, opts]],
 		r,
+		k,
 		opts]
 
 caViaCyclicTag[{n_, k_, r_}, init_, t_, opts___] :=
@@ -65,10 +66,18 @@ VerificationTest[
 	TestID -> "CellularAutomaton-ORM-Rule"
 ]
 
+(* A sweep is the steps that refresh the 2 r copies and the steps that rewrite the tape. With
+   "Optimization" -> "MultiCells" each half rewrites several cells per step, so a sweep is shorter than 2 r + tapeLength. *)
 VerificationTest[
 	Length[CellularAutomatonToObliviousRingMachineRule[30, 4, "InfiniteSteps" -> True]],
-	6,
+	3,
 	TestID -> "CellularAutomaton-ORM-RuleInfiniteSteps"
+]
+
+VerificationTest[
+	Length[CellularAutomatonToObliviousRingMachineRule[30, 4, "InfiniteSteps" -> True, "Optimization" -> "DeletedSymbolsHighest"]],
+	6,
+	TestID -> "CellularAutomaton-ORM-RuleInfiniteStepsOneCell"
 ]
 
 VerificationTest[
@@ -87,8 +96,32 @@ VerificationTest[
 		CellularAutomatonToObliviousRingMachineSteps[3, 5, 1, "InfiniteSteps" -> True],
 		CellularAutomatonToObliviousRingMachineSteps[3, 5, 3/2, "InfiniteSteps" -> True]
 	},
-	{15, 21, 24},
+	{15, 9, 15},
 	TestID -> "CellularAutomaton-ORM-Steps"
+]
+
+(* One cell at a time a sweep is 2 r copies plus tapeLength cells. *)
+VerificationTest[
+	{
+		CellularAutomatonToObliviousRingMachineSteps[3, 5, 1, "InfiniteSteps" -> True, "Optimization" -> "DeletedSymbolsHighest"],
+		CellularAutomatonToObliviousRingMachineSteps[3, 5, 3/2, "InfiniteSteps" -> True, "Optimization" -> "DeletedSymbolsHighest"]
+	},
+	{21, 24},
+	TestID -> "CellularAutomaton-ORM-StepsOneCell"
+]
+
+(* Steps has to agree with the sweep the rule actually describes, or the decoder reads the wrong rows. *)
+VerificationTest[
+	Table[
+		CellularAutomatonToObliviousRingMachineSteps[1, tapeLength, r, k, "InfiniteSteps" -> True] ===
+			Length[
+				CellularAutomatonToObliviousRingMachineRule[{0, k, r}, tapeLength, k,
+					"InfiniteSteps" -> True]],
+		{k, {2, 3}},
+		{r, {1/2, 1, 3/2, 2}},
+		{tapeLength, {1, 2, 5, 8, 13}}],
+	ConstantArray[True, {2, 4, 5}],
+	TestID -> "CellularAutomaton-ORM-StepsMatchesRuleLength"
 ]
 
 VerificationTest[
@@ -212,4 +245,91 @@ VerificationTest[
 	},
 	{True, True},
 	TestID -> "CellularAutomaton-Init-ColorsFromInit"
+]
+
+
+(* The "Optimization" option *)
+
+VerificationTest[
+	OptionValue[CellularAutomatonToObliviousRingMachineRule, "Optimization"],
+	"MultiCells",
+	TestID -> "CellularAutomaton-Optimization-Default"
+]
+
+(* A setting that is not a boolean is not implemented, so nothing evaluates. *)
+VerificationTest[
+	MatchQ[
+		{
+			CellularAutomatonToObliviousRingMachineRule[30, 5, 2, "Optimization" -> "None"],
+			CellularAutomatonToObliviousRingMachineInit[{1, 0, 1}, 1, "Optimization" -> "None"],
+			DecodeObliviousRingMachineToCellularAutomaton[{{0, 1, 1}}, 1, 2, "Optimization" -> "None"]
+		},
+		{
+			_CellularAutomatonToObliviousRingMachineRule,
+			_CellularAutomatonToObliviousRingMachineInit,
+			_DecodeObliviousRingMachineToCellularAutomaton
+		}],
+	True,
+	TestID -> "CellularAutomaton-Optimization-UnimplementedSettingDoesNotEvaluate"
+]
+
+(* The option only changes how a sweep is cut up, never the initial condition or the row it decodes to. *)
+VerificationTest[
+	Table[
+		CellularAutomatonToObliviousRingMachineInit[init, r, "InfiniteSteps" -> True] ===
+			CellularAutomatonToObliviousRingMachineInit[init, r,
+				"InfiniteSteps" -> True, "Optimization" -> "DeletedSymbolsHighest"],
+		{init, {{}, {1}, {0, 1, 1, 0, 1}}},
+		{r, {1/2, 1, 3/2, 2}}],
+	ConstantArray[True, {3, 4}],
+	TestID -> "CellularAutomaton-Optimization-InitUnchanged"
+]
+
+(* Rewriting several cells at a time compiles to a smaller cyclic tag system. *)
+VerificationTest[
+	With[{
+			multi = Length[CellularAutomatonToCyclicTagRule[30, 10, 2, "InfiniteSteps" -> True]],
+			single =
+				Length[
+					CellularAutomatonToCyclicTagRule[30, 10, 2,
+						"InfiniteSteps" -> True, "Optimization" -> "DeletedSymbolsHighest"]]},
+		multi < single],
+	True,
+	TestID -> "CellularAutomaton-Optimization-Smaller"
+]
+
+
+(* One option covers both stages of the chain, so it is one entry asking for both their optimizations. *)
+VerificationTest[
+	Sort[OptionValue[CellularAutomatonToCyclicTagRule, "Optimization"]],
+	{"DeletedSymbolsHighest", "MultiCells"},
+	TestID -> "CellularAutomaton-Optimization-ChainAsksForBoth"
+]
+
+(* All asks for every optimization, and is the same as letting each stage use its own default. *)
+VerificationTest[
+	CellularAutomatonToCyclicTagRule[30, 6, 2, "InfiniteSteps" -> True, "Optimization" -> All] ===
+		CellularAutomatonToCyclicTagRule[30, 6, 2, "InfiniteSteps" -> True],
+	True,
+	TestID -> "CellularAutomaton-Optimization-All"
+]
+
+(* Naming only the other stage's optimization leaves this stage unoptimized rather than refusing. *)
+VerificationTest[
+	CellularAutomatonToObliviousRingMachineRule[30, 4, 2,
+			"InfiniteSteps" -> True, "Optimization" -> "DeletedSymbolsHighest"] ===
+		CellularAutomatonToObliviousRingMachineRule[30, 4, 2,
+			"InfiniteSteps" -> True, "Optimization" -> None],
+	True,
+	TestID -> "CellularAutomaton-Optimization-OtherStageOnly"
+]
+
+(* The n-ary cyclic tag stage has no unoptimized version, so asking the chain for only the cellular
+   automaton optimization compiles no further than that stage and gives no cyclic tag rule. *)
+VerificationTest[
+	MatchQ[
+		CellularAutomatonToCyclicTagRule[30, 6, 2, "Optimization" -> "MultiCells"],
+		{{___Integer} ...}],
+	False,
+	TestID -> "CellularAutomaton-Optimization-NaryStageCannotBeTurnedOff"
 ]

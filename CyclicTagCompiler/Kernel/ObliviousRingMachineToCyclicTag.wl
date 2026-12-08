@@ -20,7 +20,6 @@ Options[ObliviousRingMachineToCyclicTagRule] = Options[NaryCyclicTagToCyclicTagR
 ObliviousRingMachineToCyclicTagRule[rule_?ormRuleQ, tapeLength_Integer, tapeStates_Integer : 2, opts : OptionsPattern[]] :=
 	NaryCyclicTagToCyclicTagRule[
 		ObliviousRingMachineToNaryCyclicTagRule[rule, tapeLength, tapeStates], 
-		"Optimization" -> "DeletedSymbolsHighest", 
 		opts]
 
 
@@ -31,7 +30,6 @@ ObliviousRingMachineToCyclicTagInit[init_List, rule_?ormRuleQ, tapeStates_Intege
 	NaryCyclicTagToCyclicTagInit[
 		init,
 		ObliviousRingMachineToNaryCyclicTagRule[rule, Length[init], tapeStates],
-		"Optimization" -> "DeletedSymbolsHighest",
 		opts]
 
 
@@ -43,7 +41,6 @@ ObliviousRingMachineToCyclicTagSteps[steps_Integer?NonNegative, rule_?ormRuleQ, 
 	NaryCyclicTagToCyclicTagSteps[
 		ObliviousRingMachineToNaryCyclicTagSteps[steps, rule, tapeLength, tapeStates],
 		ObliviousRingMachineToNaryCyclicTagRule[rule, tapeLength, tapeStates],
-		"Optimization" -> "DeletedSymbolsHighest",
 		opts]
 
 
@@ -56,8 +53,7 @@ DecodeCyclicTagToObliviousRingMachine[history : {___List}, rule_?ormRuleQ, tapeL
 		DecodeCyclicTagToNaryCyclicTag[
 			history,
 			ObliviousRingMachineToNaryCyclicTagRule[rule, tapeLength, states],
-			opts,
-			"Optimization" -> "DeletedSymbolsHighest"],
+			opts],
 		rule,
 		states]
 
