@@ -30,10 +30,11 @@ caViaObliviousRingMachine[{n_, k_, r_}, init_, t_, opts___] :=
 	DecodeObliviousRingMachineToCellularAutomaton[
 		ormEvolve[
 			CellularAutomatonToObliviousRingMachineRule[{n, k, r}, Length[init], k, opts],
-			CellularAutomatonToObliviousRingMachineInit[init, r, opts],
+			CellularAutomatonToObliviousRingMachineInit[init, r, k, opts],
 			CellularAutomatonToObliviousRingMachineSteps[t, Length[init], r, k, opts]],
 		r,
 		k,
+		"TapeLength" -> Length[init],
 		opts]
 
 caViaCyclicTag[{n_, k_, r_}, init_, t_, opts___] :=
@@ -140,6 +141,20 @@ VerificationTest[
 	caViaObliviousRingMachine[{6, 2, 1/2}, {0, 1, 0, 0, 1, 1}, 4, "InfiniteSteps" -> True],
 	CellularAutomaton[{6, 2, 1/2}, {0, 1, 0, 0, 1, 1}, 4],
 	TestID -> "CellularAutomaton-ORM-RoundTripHalfRange"
+]
+
+(* A step that rewrites several cells reads a window of more than 2 r + 1 cells, which a short tape has
+   no room for, so these are the tape lengths where the compiler has to settle for fewer cells a step. *)
+VerificationTest[
+	Select[
+		Catenate@Table[
+			{spec, Table[Mod[j^2 + j + 1, spec[[2]]], {j, tapeLength}], 3},
+			{spec, {{6, 2, 1/2}, {30, 2, 1}, {45678, 2, 3/2}, {3141592653, 2, 2},
+				{2007, 3, 1/2}, {2615061, 3, 1}}},
+			{tapeLength, Range[2, 7]}],
+		caViaObliviousRingMachine @@ # =!= reliableRegion @@ # &],
+	{},
+	TestID -> "CellularAutomaton-ORM-RoundTripShortTapes"
 ]
 
 
@@ -273,7 +288,8 @@ VerificationTest[
 	TestID -> "CellularAutomaton-Optimization-UnimplementedSettingDoesNotEvaluate"
 ]
 
-(* The option only changes how a sweep is cut up, never the initial condition or the row it decodes to. *)
+(* With "InfiniteSteps" -> True the option only changes how a sweep is cut up, never the initial
+   condition or the row it decodes to. Without it the tape is padded, which the tests below cover. *)
 VerificationTest[
 	Table[
 		CellularAutomatonToObliviousRingMachineInit[init, r, "InfiniteSteps" -> True] ===
@@ -322,6 +338,104 @@ VerificationTest[
 			"InfiniteSteps" -> True, "Optimization" -> None],
 	True,
 	TestID -> "CellularAutomaton-Optimization-OtherStageOnly"
+]
+
+(* Without "InfiniteSteps" the rule is one step that the ring machine repeats, and it stays one step
+   however long the tape is. A rule that short is the point of compiling this way, so the tape is padded
+   up to a multiple of the block size instead of the rule spelling a whole sweep out. *)
+VerificationTest[
+	Union@Flatten@Table[
+		Length[CellularAutomatonToObliviousRingMachineRule[{0, k, r}, tapeLength, k]],
+		{k, {2, 3}},
+		{r, {1/2, 1, 3/2, 2}},
+		{tapeLength, {1, 5, 13, 32}}],
+	{1},
+	TestID -> "CellularAutomaton-Optimization-FiniteStepsRuleIsOneStep"
+]
+
+(* The padding goes behind the initial condition, among the cells the decoder drops anyway. *)
+VerificationTest[
+	{
+		CellularAutomatonToObliviousRingMachineInit[{0, 1, 1, 0, 1, 1, 0}, 1],
+		CellularAutomatonToObliviousRingMachineInit[{0, 1, 1, 0, 1, 1, 0}, 1, 2, "Optimization" -> None]
+	},
+	{{0, 1, 1, 0, 1, 1, 0, 0}, {0, 1, 1, 0, 1, 1, 0}},
+	TestID -> "CellularAutomaton-Optimization-FiniteStepsPadsBehindInit"
+]
+
+(* The offsets of one sweep have to add up to the length of the tape, or the sweep does not come back to
+   where it started and the decoder reads rows that are part one step and part the next. The padding is
+   there to make them add up when the block size does not divide the tape length. *)
+ormStepOffset[{_, offset_Integer}] := offset
+
+ormStepOffset[_] = 1;
+
+VerificationTest[
+	Union@Flatten@Table[
+		With[{
+				rule =
+					CellularAutomatonToObliviousRingMachineRule[{0, k, r}, tapeLength, k,
+						"InfiniteSteps" -> infiniteSteps],
+				init = ConstantArray[0, tapeLength]},
+			CellularAutomatonToObliviousRingMachineSteps[1, tapeLength, r, k,
+							"InfiniteSteps" -> infiniteSteps] / Length[rule] *
+						Total[ormStepOffset /@ rule] ===
+				Length[
+					CellularAutomatonToObliviousRingMachineInit[init, r, k,
+						"InfiniteSteps" -> infiniteSteps]]],
+		{infiniteSteps, {False, True}},
+		{k, {2, 3}},
+		{r, {1/2, 1, 3/2, 2}},
+		{tapeLength, {1, 2, 3, 5, 8, 13}}],
+	{True},
+	TestID -> "CellularAutomaton-Optimization-SweepOffsetsCoverTape"
+]
+
+(* Padding the tape costs no rows and changes nothing the decoder gives back: a cell is dropped once its
+   light cone reaches the end of the tape, which happens before the padding can reach it. *)
+VerificationTest[
+	Table[
+		caViaObliviousRingMachine[{30, 2, 1}, ConstantArray[1, tapeLength], 4] ===
+			caViaObliviousRingMachine[{30, 2, 1}, ConstantArray[1, tapeLength], 4,
+				"Optimization" -> "DeletedSymbolsHighest"],
+		{tapeLength, {5, 7, 9, 11, 13}}],
+	{True, True, True, True, True},
+	TestID -> "CellularAutomaton-Optimization-FiniteStepsSameRows"
+]
+
+(* "TapeLength" is how the decoder is told how much of the ring machine tape is padding. Automatic,
+   the default, means none of it is. *)
+VerificationTest[
+	{
+		DecodeObliviousRingMachineToCellularAutomaton[{{1, 0, 1, 1, 0, 0, 1, 0}}, 1, 2, "TapeLength" -> 7],
+		DecodeObliviousRingMachineToCellularAutomaton[{{1, 0, 1, 1, 0, 0, 1, 0}}, 1, 2]
+	},
+	{{{1, 0, 1, 1, 0, 0, 1}}, {{1, 0, 1, 1, 0, 0, 1, 0}}},
+	TestID -> "CellularAutomaton-Optimization-TapeLengthDropsPadding"
+]
+
+(* Padding is cheap but not free, so a block size is only worth taking when it pays for its own padding.
+   Whatever the tape length, rewriting several cells at a time is never the slower of the two. *)
+VerificationTest[
+	Union@Flatten@Table[
+		CellularAutomatonToCyclicTagSteps[1, tapeLength, k, r] <=
+			CellularAutomatonToCyclicTagSteps[1, tapeLength, k, r,
+				"Optimization" -> "DeletedSymbolsHighest"],
+		{k, {2, 3}},
+		{r, {1/2, 1, 3/2, 2}},
+		{tapeLength, {1, 2, 4, 8, 16, 32}}],
+	{True},
+	TestID -> "CellularAutomaton-Optimization-FiniteStepsNeverWorse"
+]
+
+(* A long tape is where it pays, and it pays by about half. *)
+VerificationTest[
+	{
+		CellularAutomatonToCyclicTagSteps[1, 25, 2, 1],
+		CellularAutomatonToCyclicTagSteps[1, 25, 2, 1, "Optimization" -> "DeletedSymbolsHighest"]
+	},
+	{1494, 2750},
+	TestID -> "CellularAutomaton-Optimization-FiniteStepsSmaller"
 ]
 
 (* The n-ary cyclic tag stage has no unoptimized version, so asking the chain for only the cellular

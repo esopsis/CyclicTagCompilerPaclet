@@ -21,8 +21,17 @@
 (*so there is a best b, and it depends on the tape length, the diameter and the number of colors.*)
 (*Both halves of a sweep work this way: the half that refreshes the 2 r copies and the half that rewrites*)
 (*the tape. Their costs add and neither depends on the other's block size, so each picks its own.*)
-(*A sweep ends each half with one shorter step for whatever does not divide evenly, which keeps the tape*)
-(*length the caller asked for and costs less than padding the tape up to a multiple would.*)
+(*With "InfiniteSteps" -> True the rule spells the whole sweep out, so each half can end with one*)
+(*shorter step for whatever does not divide evenly, which keeps the tape length the caller asked for*)
+(*and costs less than padding the tape up to a multiple would.*)
+(**)
+(*By default the rule is instead a single step that the ring machine repeats, and a rule that short is*)
+(*the point of compiling without "InfiniteSteps": it stays the size of one step however long the tape*)
+(*is, where a spelled-out sweep grows with the square of it. So that one step has to sweep the tape in*)
+(*equal strides, and the tape is padded up to a multiple of b instead. The decoder is told the cellular*)
+(*automaton's own tape length so that it can drop the padding again, and the padding costs no rows: a*)
+(*cell is already dropped once its light cone reaches the end of the tape, which happens before the*)
+(*padding can reach it.*)
 
 
 BeginPackage["EricJamesParfitt`CyclicTagCompiler`"];
@@ -72,12 +81,25 @@ blockCandidates[states_Integer, diameter_Integer, tapeSize_Integer, span_Integer
 				states]]]
 
 
+(* A step reads blocks + diameter - 1 cells at once, which the tape has to be long enough to hold. *)
+blocksFitQ[diameter_Integer, tapeSize_Integer, blocks_Integer] := blocks + diameter - 1 <= tapeSize
+
+
+(* The candidates whose window fits, and one cell at a time when none of them does, which is a tape
+   shorter than the window of a single cell and so no choice at all. *)
+fittingBlocks[candidates_List, diameter_Integer, tapeSize_Integer] :=
+	Replace[Select[candidates, blocksFitQ[diameter, tapeSize, #] &], {} -> {1}]
+
+
 (* The block size that makes the compiled cyclic tag system smallest. The cost rises exponentially
    in the block size, so the candidates are few and the search is exact. *)
 bestBlocks[states_Integer, diameter_Integer, tapeSize_Integer, span_Integer?Positive] :=
 	First @
 		MinimalBy[
-			blockCandidates[states, diameter, tapeSize, span],
+			fittingBlocks[
+				blockCandidates[states, diameter, tapeSize, span],
+				diameter,
+				tapeSize],
 			cyclicTagPhaseCost[states, diameter, tapeSize, span, #] &]
 
 
@@ -85,9 +107,71 @@ bestBlocks[states_Integer, diameter_Integer, tapeSize_Integer, span_Integer?Posi
 bestBlocks[_Integer, _Integer, _Integer, 0] = 1;
 
 
+(* A tape padded up to a multiple of the block size, so that one repeated step sweeps it in equal
+   strides. The padding goes behind the initial condition, among the cells the decoder drops anyway. *)
+caPaddedSize[tapeLength_Integer, blocks_Integer] := Ceiling[tapeLength, blocks]
+
+
+(* One sweep of such a tape: the step is repeated once per block, and the padding adds to the tape size
+   of every one of them. *)
+cyclicTagCycleCost[states_Integer, diameter_Integer, tapeLength_Integer, blocks_Integer] :=
+	With[{tapeSize = caPaddedSize[tapeLength, blocks]},
+		(tapeSize / blocks) cyclicTagStepCost[states, diameter, tapeSize, blocks]]
+
+
+(* fittingBlocks for a tape whose size is the block size's own doing, so each candidate is measured
+   against the tape its own padding gives it. *)
+fittingPaddedBlocks[candidates_List, diameter_Integer, tapeLength_Integer] :=
+	Replace[
+		Select[candidates, blocksFitQ[diameter, caPaddedSize[tapeLength, #], #] &],
+		{} -> {1}]
+
+
+(* The block size for a sweep made of one repeated step. Padding is cheap but not free, so a block size
+   that leaves a long pad can lose to a smaller one that divides the tape evenly. *)
+bestPaddedBlocks[states_Integer, diameter_Integer, tapeLength_Integer?Positive] :=
+	First @
+		MinimalBy[
+			fittingPaddedBlocks[
+				blockCandidates[states, diameter, tapeLength, tapeLength],
+				diameter,
+				tapeLength],
+			cyclicTagCycleCost[states, diameter, tapeLength, #] &]
+
+
+(* An empty tape takes no steps, whatever the block size. *)
+bestPaddedBlocks[_Integer, _Integer, 0] = 1;
+
+
+(* The length of the ring machine tape: the copies in front with "InfiniteSteps" -> True, the padding
+   behind when one repeated step sweeps the tape, and the cellular automaton's own tape length otherwise. *)
+caTapeLength[_Integer, radius : _Rational | _Integer, tapeLength_Integer, True, _] :=
+	tapeLength + cellularAutomatonDiameter[radius] - 1
+
+
+caTapeLength[_Integer, _Rational | _Integer, tapeLength_Integer, False, False] := tapeLength
+
+
+caTapeLength[states_Integer, radius : _Rational | _Integer, tapeLength_Integer, False, True] :=
+	caPaddedSize[
+		tapeLength,
+		bestPaddedBlocks[states, cellularAutomatonDiameter[radius], tapeLength]]
+
+
+(* How many cells the tape carries beyond the initial condition. *)
+caInitPadding[states_Integer, radius : _Rational | _Integer, tapeLength_Integer, multiCellsQ : True | False] :=
+	caTapeLength[states, radius, tapeLength, False, multiCellsQ] - tapeLength
+
+
 (* The number of ring machine steps in one sweep, which is also how far apart the rows of a sweep
    are in the ring machine's history. *)
-caSweepLength[_Integer, _Integer, tapeLength_Integer, False, _] := tapeLength
+caSweepLength[_Integer, _Integer, tapeLength_Integer, False, False] := tapeLength
+
+
+(* One repeated step over a padded tape takes one step per block of it. *)
+caSweepLength[states_Integer, diameter_Integer, tapeLength_Integer, False, True] :=
+	With[{blocks = bestPaddedBlocks[states, diameter, tapeLength]},
+		caPaddedSize[tapeLength, blocks] / blocks]
 
 
 caSweepLength[_Integer, diameter_Integer, tapeLength_Integer, True, False] :=
@@ -176,48 +260,61 @@ cAPhase[step_, span_Integer, blocks_Integer] :=
 Options[CellularAutomatonToObliviousRingMachineRule] = {"InfiniteSteps" -> False, "Optimization" -> "MultiCells"};
 
 
+(* A whole sweep, spelled out: the steps that refresh the diameter - 1 copies, then the steps that
+   rewrite the tape. Each half ends with a shorter step, so the tape needs no padding. *)
+caInfiniteStepsRule[expandedRule_List, states_Integer, diameter_Integer, tapeLength_Integer,
+		multiCellsQ : True | False] :=
+	With[{tapeSize = tapeLength + diameter - 1},
+		Join[
+			cAPhase[
+				cAWrapStep[states, diameter, #] &,
+				diameter - 1,
+				If[multiCellsQ, bestBlocks[states, diameter, tapeSize, diameter - 1], 1]],
+			cAPhase[
+				cAWindowStep[expandedRule, #, diameter] &,
+				tapeLength,
+				If[multiCellsQ, bestBlocks[states, diameter, tapeSize, tapeLength], 1]]]]
+
+
+(* One step for the ring machine to repeat, which sweeps a tape padded up to a multiple of its blocks. *)
+caFiniteStepsRule[expandedRule_List, states_Integer, diameter_Integer, tapeLength_,
+		multiCellsQ : True | False] :=
+	{cAWindowStep[
+		expandedRule,
+		If[multiCellsQ, bestPaddedBlocks[states, diameter, tapeLength], 1],
+		diameter]}
+
+
 CellularAutomatonToObliviousRingMachineRule[rule_, tapeLength : _Integer | None : None, tapeStates_Integer : 2, OptionsPattern[]] :=
 	With[{expandedRule = cellularAutomatonRuleExpand[rule]},
 		{
 			diameter = Length @ First @ Keys[expandedRule],
-			states = maxStates[expandedRule, tapeStates],
-			infiniteStepsQ = OptionValue["InfiniteSteps"]},
+			states = maxStates[expandedRule, tapeStates]},
 		{multiCellsQ =
-			optimizationQ[OptionValue["Optimization"], "MultiCells"] &&
-				infiniteStepsQ && IntegerQ[tapeLength]},
-		{tapeSize = If[multiCellsQ, tapeLength + diameter - 1, tapeLength]},
-		{
-			blocks = 
-				If[multiCellsQ, 
-					bestBlocks[states, diameter, tapeSize, tapeLength], 
-					1],
-			wrapBlocks = 
-				If[multiCellsQ, 
-					bestBlocks[states, diameter, tapeSize, diameter - 1], 
-					1]},
-		If[infiniteStepsQ,
-			Join[
-				cAPhase[
-					cAWrapStep[states, diameter, #] &, 
-					diameter - 1, 
-					wrapBlocks],
-				cAPhase[
-					cAWindowStep[expandedRule, #, diameter] &, 
-					tapeLength, 
-					blocks]],
-			{cAWindowStep[expandedRule, blocks, diameter]}]] /;
+			optimizationQ[OptionValue["Optimization"], "MultiCells"] && IntegerQ[tapeLength]},
+		If[OptionValue["InfiniteSteps"],
+			caInfiniteStepsRule[expandedRule, states, diameter, tapeLength, multiCellsQ],
+			caFiniteStepsRule[expandedRule, states, diameter, tapeLength, multiCellsQ]]] /;
 	optimizationSettingQ[OptionValue["Optimization"]]
 
 
 Options[CellularAutomatonToObliviousRingMachineInit] = Options[CellularAutomatonToObliviousRingMachineRule];
 
 
-(* The tape is the initial condition with the copies in front. Multi-cell steps do not change its
-   length, because each half of a sweep ends with a shorter step instead of padding the tape out. *)
-CellularAutomatonToObliviousRingMachineInit[init : {___Integer}, r : _Rational | _Integer : 1, OptionsPattern[]] :=
+(* The tape is the initial condition with the copies in front. With "InfiniteSteps" -> True multi-cell
+   steps do not change its length, because each half of a sweep ends with a shorter step; otherwise one
+   repeated step sweeps the tape, so the tape is padded out behind the initial condition instead. *)
+CellularAutomatonToObliviousRingMachineInit[init : {___Integer}, r : _Rational | _Integer : 1, states_Integer : 2, OptionsPattern[]] :=
 	If[OptionValue["InfiniteSteps"],
 		ArrayPad[init, {cellularAutomatonDiameter[r] - 1, 0}],
-		init] /;
+		ArrayPad[
+			init,
+			{0,
+				caInitPadding[
+					states,
+					r,
+					Length[init],
+					optimizationQ[OptionValue["Optimization"], "MultiCells"]]}]] /;
 	optimizationSettingQ[OptionValue["Optimization"]]
 
 
@@ -236,22 +333,30 @@ CellularAutomatonToObliviousRingMachineSteps[steps_Integer?NonNegative, tapeLeng
 			optimizationQ[OptionValue["Optimization"], "MultiCells"]]
 
 
-Options[DecodeObliviousRingMachineToCellularAutomaton] = Options[CellularAutomatonToObliviousRingMachineRule];
+(* "TapeLength" is the cellular automaton's own tape length, which the ring machine tape can be longer
+   than: the history does not show how much of it is padding, so the decoder has to be told. Automatic
+   means the tape carries no padding. *)
+Options[DecodeObliviousRingMachineToCellularAutomaton] =
+	Append[Options[CellularAutomatonToObliviousRingMachineRule], "TapeLength" -> Automatic];
 
 
 (* With "InfiniteSteps" -> True, drop the extra cells and undo the shift of each sweep.
-   Otherwise keep only the cells that never saw an updated neighbor: 2 r fewer each step,
-   so there are rows only while some cells are left. *)
+   Otherwise keep only the cells that never saw an updated neighbor and never saw the padding:
+   2 r fewer each step, so there are rows only while some cells are left. *)
 DecodeObliviousRingMachineToCellularAutomaton[history : {___List}, r : _Rational | _Integer : 1, states_Integer : 2, OptionsPattern[]] :=
 	With[{
 			diameter = cellularAutomatonDiameter[r],
 			infiniteStepsQ = OptionValue["InfiniteSteps"],
 			tapeSize = Length @ First[history]},
+		{tapeLength =
+			Replace[
+				OptionValue["TapeLength"],
+				Automatic :> If[infiniteStepsQ, tapeSize - diameter + 1, tapeSize]]},
 		{sweepLength =
 			caSweepLength[
 				states,
 				diameter,
-				If[infiniteStepsQ, tapeSize - diameter + 1, tapeSize],
+				tapeLength,
 				infiniteStepsQ,
 				optimizationQ[OptionValue["Optimization"], "MultiCells"]]},
 		{sweeps = history[[;; ;; sweepLength]]},
@@ -260,11 +365,11 @@ DecodeObliviousRingMachineToCellularAutomaton[history : {___List}, r : _Rational
 				sweeps[[All, diameter ;;]],
 				Ceiling[r]],
 			MapIndexed[
-				#1[[;; -((diameter - 1) (First[#2] - 1) + 1)]] &,
+				#1[[;; tapeLength - (diameter - 1) (First[#2] - 1)]] &,
 				sweeps[[1 ;;
 					UpTo[
 						Quotient[
-								tapeSize - 1,
+								tapeLength - 1,
 								diameter - 1] +
 							1]]]]]] /;
 	optimizationSettingQ[OptionValue["Optimization"]]

@@ -130,11 +130,6 @@ cellularAutomatonRuleExpand[rule : {(_Rule | _RuleDelayed) ...}] := rule
 ruleToRadius[rule_List] := (Length[First[Keys[rule]]] - 1) / 2
 
 
-(* With "InfiniteSteps" -> True the ring machine tape carries diameter - 1 extra cells. *)
-infiniteStepsChecker[infiniteStepsQ : True | False, tapeLength_Integer, radius : _Rational | _Integer] :=
-	If[infiniteStepsQ, tapeLength + cellularAutomatonDiameter[radius] - 1, tapeLength]
-
-
 (* ::Section:: *)
 (*Automata networks*)
 

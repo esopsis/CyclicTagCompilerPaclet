@@ -40,7 +40,12 @@ CellularAutomatonToCyclicTagRule[
 		ObliviousRingMachineToCyclicTagRule[
 			CellularAutomatonToObliviousRingMachineRule[expandedRule, tapeLength, tapeStates,
 				FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineRule]]],
-			infiniteStepsChecker[OptionValue["InfiniteSteps"], tapeLength, ruleToRadius[expandedRule]],
+			caTapeLength[
+				maxStates[expandedRule, tapeStates],
+				ruleToRadius[expandedRule],
+				tapeLength,
+				OptionValue["InfiniteSteps"],
+				optimizationQ[OptionValue["Optimization"], "MultiCells"]],
 			tapeStates,
 			FilterRules[{opts}, Options[ObliviousRingMachineToCyclicTagRule]]]]
 
@@ -53,12 +58,13 @@ CellularAutomatonToCyclicTagInit[
 		k_Integer : 2,
 		r : _Rational | _Integer : 1,
 		opts : OptionsPattern[]] :=
-	ObliviousRingMachineToCyclicTagInit[
-		CellularAutomatonToObliviousRingMachineInit[init, r,
-			FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineInit]]],
-		caRepresentativeORMRule[Max[init+1,k], r, Length[init], opts],
-		k,
-		FilterRules[{opts}, Options[ObliviousRingMachineToCyclicTagInit]]]
+	With[{states = Max[init + 1, k]},
+		ObliviousRingMachineToCyclicTagInit[
+			CellularAutomatonToObliviousRingMachineInit[init, r, states,
+				FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineInit]]],
+			caRepresentativeORMRule[states, r, Length[init], opts],
+			k,
+			FilterRules[{opts}, Options[ObliviousRingMachineToCyclicTagInit]]]]
 
 
 Options[CellularAutomatonToCyclicTagSteps] = Options[CellularAutomatonToCyclicTagRule];
@@ -74,7 +80,8 @@ CellularAutomatonToCyclicTagSteps[
 		CellularAutomatonToObliviousRingMachineSteps[steps, tapeLength, r, k,
 			FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineSteps]]],
 		caRepresentativeORMRule[k, r, tapeLength, opts],
-		infiniteStepsChecker[OptionValue["InfiniteSteps"], tapeLength, r],
+		caTapeLength[k, r, tapeLength, OptionValue["InfiniteSteps"],
+			optimizationQ[OptionValue["Optimization"], "MultiCells"]],
 		k,
 		FilterRules[{opts}, Options[ObliviousRingMachineToCyclicTagSteps]]]
 
@@ -92,11 +99,13 @@ DecodeCyclicTagToCellularAutomaton[
 		DecodeCyclicTagToObliviousRingMachine[
 			history,
 			caRepresentativeORMRule[k, r, tapeLength, opts],
-			infiniteStepsChecker[OptionValue["InfiniteSteps"], tapeLength, r],
+			caTapeLength[k, r, tapeLength, OptionValue["InfiniteSteps"],
+				optimizationQ[OptionValue["Optimization"], "MultiCells"]],
 			k,
 			FilterRules[{opts}, Options[DecodeCyclicTagToObliviousRingMachine]]],
 		r,
 		k,
+		"TapeLength" -> tapeLength,
 		FilterRules[{opts}, Options[DecodeObliviousRingMachineToCellularAutomaton]]]
 
 
