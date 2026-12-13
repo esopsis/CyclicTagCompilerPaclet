@@ -75,9 +75,13 @@ cellularAutomatonRuleExpand[rule : {(_Rule | _RuleDelayed) ...}] := rule
 ruleToRadius[rule_List] := (Length[First[Keys[rule]]] - 1) / 2
 
 
-(* With "InfiniteSteps" -> True the ring machine tape carries diameter - 1 extra cells. *)
-infiniteStepsChecker[infiniteStepsQ : True | False, tapeLength_Integer, radius : _Rational | _Integer] :=
-	If[infiniteStepsQ, tapeLength + cellularAutomatonDiameter[radius] - 1, tapeLength]
+naryCyclicTagStepCount[states_,diameter_,tapeLength_,offset_]:=tapeLength (2 states^(diameter+offset-2)-diameter+2 tapeLength) / offset
+
+
+minStepsFormula=Replace[\[FormalO],First@Quiet[Solve[D[naryCyclicTagStepCount[\[FormalS], \[FormalD], \[FormalT], \[FormalO]], \[FormalO]] == 0, \[FormalO]],Solve::ifun]]
+
+
+offsetImprove[tapeLength_Integer,states_Integer,radius:_Integer|_Rational]:=Round[minStepsFormula/.{\[FormalS]->states,\[FormalD]->cellularAutomatonDiameter[radius],\[FormalT]->tapeLength}]
 
 
 (* ::Section:: *)
