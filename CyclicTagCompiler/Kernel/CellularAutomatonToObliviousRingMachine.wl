@@ -32,7 +32,7 @@ windowRulePart[rule_,radius:_Integer|_Rational,blocks_Integer][input_List]:=
 
 cAWindowRule[rule_,states_Integer,radius:_Integer|_Rational,blocks_Integer,skips_Integer]:=
 	{windowRulePart[rule,radius,blocks]/@
-		Tuples[Range[0,states-1],blocks+cellularAutomatonDiameter[radius]-1],blocks}
+		Tuples[Range[0,states-1],blocks+cellularAutomatonDiameter[radius]-1],skips}
 
 
 (* The function step that copies the last cell of a window to its first. *)
@@ -57,11 +57,13 @@ CellularAutomatonToObliviousRingMachineRule[
 		{states=maxStates[expandedRule, tapeStates]},
 		{radius = ruleToRadius[expandedRule]},
 		{blocks=offsetImprove[tapeLength,states,radius]},
-		{windowRule = cAWindowRule[rule, states,radius,blocks]},
+		{windowRule = cAWindowRule[rule, states,radius,blocks,blocks]},
 		If[
 			OptionValue["EdgeSync"],
-				Prepend[cAWrapStep[states,cellularAutomatonDiameter[radius], blocks]]@
-					Table[windowRule, tapeLength/ blocks],
+				{cAWrapStep[states,cellularAutomatonDiameter[radius],blocks],
+					Splice[Table[windowRule, Quotient[tapeLength,blocks]]],
+					cAWindowRule[rule, states,radius,blocks,Mod[tapeLength,blocks]]}
+					,
 				{windowRule}]]
 
 
@@ -90,8 +92,8 @@ CellularAutomatonToObliviousRingMachineSteps[
 		states_Integer:2,
 		r : _Rational | _Integer : 1,
 		OptionsPattern[]] :=
-	With[{blocks=offsetImprove[tapeLength,states,r]},
-	steps(Ceiling[tapeLength,blocks]/blocks+If[OptionValue["EdgeSync"],1,0])]
+	With[{blocks = offsetImprove[tapeLength,states,r]},
+	steps If[OptionValue["EdgeSync"],Quotient[tapeLength,blocks] + 2,Ceiling[tapeLength,blocks]/blocks]]
 
 
 Options[DecodeObliviousRingMachineToCellularAutomaton] = Options[CellularAutomatonToObliviousRingMachineRule];
@@ -107,7 +109,7 @@ DecodeObliviousRingMachineToCellularAutomaton[
 		{
 			diameter = cellularAutomatonDiameter[r],
 			sweeps = 
-				history[[;; ;; Ceiling[cATapeLength,blocks]/blocks + If[OptionValue["EdgeSync"],1,0]]]},
+				history[[;; ;; If[OptionValue["EdgeSync"],Quotient[cATapeLength,blocks] + 2,Length@First[history]/blocks]]]},
 		If[OptionValue["EdgeSync"],
 			ResourceFunction["ArraySkew"][
 				sweeps[[All, Max[blocks,diameter-1]+1 ;;]],

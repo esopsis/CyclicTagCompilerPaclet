@@ -17,9 +17,8 @@ BeginPackage["EricJamesParfitt`CyclicTagCompiler`"];
 Begin["`Private`"];
 
 
-(* With "EdgeSync" -> True the ring machine tape carries diameter - 1 extra cells. *)
 edgeSyncChecker[edgeSyncQ : True | False, tapeLength_Integer, states_Integer, radius : _Rational | _Integer] :=
-	If[edgeSyncQ, tapeLength + Max[offsetImprove[tapeLength,states,cellularAutomatonDiameter[radius]],cellularAutomatonDiameter[radius]-1], tapeLength]
+	With[{blocks=offsetImprove[tapeLength,states,radius]},If[edgeSyncQ, tapeLength + Max[blocks,cellularAutomatonDiameter[radius]-1], Ceiling[tapeLength,blocks]]]
 
 
 (* The ring machine rule of any cellular automaton with k colors and range r, used for sizes only. *)
