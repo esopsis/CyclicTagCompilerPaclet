@@ -23,7 +23,7 @@ Begin["`Private`"];
 
 
 windowRulePart[rule_, radius : _Integer|_Rational, blocks_Integer][input_List]:=
-	input->Join[
+	input -> Join[
 		CellularAutomaton[rule][input][[
 			Ceiling[radius]+1;;
 				blocks+Ceiling[radius]]],
@@ -80,8 +80,8 @@ CellularAutomatonToObliviousRingMachineInit[init : {___Integer}, states_Integer 
 	If[
 		OptionValue["EdgeSync"],
 		ArrayPad[init,
-			{0,
-				Max[blocks, cellularAutomatonDiameter[r] - 1]}],
+			{Max[blocks, cellularAutomatonDiameter[r] - 1],
+				0}],
 		CenterArray[init, 
 			Ceiling[Length[init], blocks]]]]
 
@@ -101,7 +101,7 @@ CellularAutomatonToObliviousRingMachineSteps[steps_Integer?NonNegative, tapeLeng
 Options[DecodeObliviousRingMachineToCellularAutomaton] = Options[CellularAutomatonToObliviousRingMachineRule];
 
 
-DecodeObliviousRingMachineToCellularAutomaton[history : {___List}, states_Integer : 2, r : _Rational | _Integer : 1, cATapeLength_ : Missing["NotAvailable"],
+DecodeObliviousRingMachineToCellularAutomaton[history : {___List}, states_Integer : 2, r : _Rational | _Integer : 1, cATapeLength_Integer,
 		OptionsPattern[]] :=
 	With[{blocks = offsetImprove[cATapeLength, states, r]},
 		{
