@@ -18,12 +18,18 @@ Begin["`Private`"];
 
 
 edgeSyncChecker[edgeSyncQ : True | False, tapeLength_Integer, states_Integer, radius : _Rational | _Integer] :=
-	With[{blocks=offsetImprove[tapeLength,states,radius]},If[edgeSyncQ, tapeLength + Max[blocks,cellularAutomatonDiameter[radius]-1], Ceiling[tapeLength,blocks]]]
+	With[{blocks=offsetImprove[tapeLength,states,radius]},
+		If[edgeSyncQ, 
+			tapeLength + Max[blocks, cellularAutomatonDiameter[radius] - 1], 
+			Ceiling[tapeLength,blocks]]]
 
 
 (* The ring machine rule of any cellular automaton with k colors and range r, used for sizes only. *)
 caRepresentativeORMRule[k_Integer, r_, tapeLength_Integer, opts___] :=
-	CellularAutomatonToObliviousRingMachineRule[{0, k, r}, tapeLength, k,
+	CellularAutomatonToObliviousRingMachineRule[
+		{0, k, r}, 
+		tapeLength, 
+		k,
 		FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineRule]]]
 
 
@@ -40,9 +46,14 @@ CellularAutomatonToCyclicTagRule[
 		opts : OptionsPattern[]] :=
 	With[{expandedRule = cellularAutomatonRuleExpand[rule]},
 		ObliviousRingMachineToCyclicTagRule[
-			CellularAutomatonToObliviousRingMachineRule[expandedRule, tapeLength, tapeStates,
+			CellularAutomatonToObliviousRingMachineRule[
+				expandedRule, tapeLength, tapeStates,
 				FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineRule]]],
-			edgeSyncChecker[OptionValue["EdgeSync"], tapeLength, maxStates[expandedRule,tapeStates],ruleToRadius[expandedRule]],
+			edgeSyncChecker[
+				OptionValue["EdgeSync"], 
+				tapeLength, 
+				maxStates[expandedRule,tapeStates],
+				ruleToRadius[expandedRule]],
 			tapeStates,
 			FilterRules[{opts}, Options[ObliviousRingMachineToCyclicTagRule]]]]
 
@@ -56,9 +67,16 @@ CellularAutomatonToCyclicTagInit[
 		r : _Rational | _Integer : 1,
 		opts : OptionsPattern[]] :=
 	ObliviousRingMachineToCyclicTagInit[
-		CellularAutomatonToObliviousRingMachineInit[init, Max[init,k], r,
+		CellularAutomatonToObliviousRingMachineInit[
+			init, 
+			Max[init, k], 
+			r,
 			FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineInit]]],
-		caRepresentativeORMRule[Max[init+1,k], r, Length[init], opts],
+		caRepresentativeORMRule[
+			Max[init+1,k], 
+			r, 
+			Length[init], 
+			opts],
 		k,
 		FilterRules[{opts}, Options[ObliviousRingMachineToCyclicTagInit]]]
 
@@ -73,7 +91,8 @@ CellularAutomatonToCyclicTagSteps[
 		r : _Rational | _Integer : 1,
 		opts : OptionsPattern[]] :=
 	ObliviousRingMachineToCyclicTagSteps[
-		CellularAutomatonToObliviousRingMachineSteps[steps, tapeLength, k, r,
+		CellularAutomatonToObliviousRingMachineSteps[
+			steps, tapeLength, k, r,
 			FilterRules[{opts}, Options[CellularAutomatonToObliviousRingMachineSteps]]],
 		caRepresentativeORMRule[k, r, tapeLength, opts],
 		edgeSyncChecker[OptionValue["EdgeSync"], tapeLength, k, r],
@@ -97,7 +116,7 @@ DecodeCyclicTagToCellularAutomaton[
 			edgeSyncChecker[OptionValue["EdgeSync"], tapeLength, k, r],
 			k,
 			FilterRules[{opts}, Options[DecodeCyclicTagToObliviousRingMachine]]],
-		k,r,tapeLength,
+		k, r, tapeLength,
 		FilterRules[{opts}, Options[DecodeObliviousRingMachineToCellularAutomaton]]]
 
 
@@ -115,7 +134,7 @@ CompiledCellularAutomatonToCyclicTag[
 			expandedRule = cellularAutomatonRuleExpand[rule],
 			compilerOptions = {
 				"EdgeSync" -> OptionValue["EdgeSync"],
-				"TargetSystem" -> compiledTargetSystem[OptionValue["Mod6CyclicTag"]]}},
+				"TargetSystem" -> compiledTargetSystem @ OptionValue["Mod6CyclicTag"]}},
 		With[{
 				r = ruleToRadius[expandedRule],
 				states = maxStates[expandedRule, tapeStates],

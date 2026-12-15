@@ -42,11 +42,13 @@ nctRulePartQ[_] = False;
 (*Oblivious ring machine step lengths*)
 
 
-(* The number of n-ary cyclic tag steps that emulate each step of an oblivious ring machine rule. *)
+(* The number of n-ary cyclic tags steps that emulate each step of an oblivious ring machine rule. *)
 ormToNCTLengths[rule_, tapeLength_Integer, tapeStates_Integer] :=
 	With[{modified = ormRuleNormalize[rule]},
 		With[{states = maxStates[First /@ modified, tapeStates]},
-			Length[ObliviousRingMachineToNaryCyclicTagRule[{#}, tapeLength, states]] & /@ modified]]
+			Length @ 
+					ObliviousRingMachineToNaryCyclicTagRule[{#}, tapeLength, states] & /@ 
+				modified]]
 
 
 (* ::Section:: *)
@@ -72,16 +74,30 @@ cellularAutomatonRuleExpand[n_Integer] := cellularAutomatonRuleExpand[{n}]
 cellularAutomatonRuleExpand[rule : {(_Rule | _RuleDelayed) ...}] := rule
 
 
-ruleToRadius[rule_List] := (Length[First[Keys[rule]]] - 1) / 2
+ruleToRadius[rule_List] := (Length @ First @ Keys[rule] - 1) / 2
 
 
-naryCyclicTagStepCount[states_,diameter_,tapeLength_,offset_]:=tapeLength (2 states^(diameter+offset-2)-diameter+2 tapeLength) / offset
+naryCyclicTagStepCount[states_, diameter_, tapeLength_, offset_] := 
+	With[{window = offset + diameter - 1},
+		tapeLength *
+			(2 states^(window-1) + offset - window + 2 tapeLength - 1) / 
+				offset]
 
 
-minStepsFormula=Replace[\[FormalO],First@Quiet[Solve[D[naryCyclicTagStepCount[\[FormalS], \[FormalD], \[FormalT], \[FormalO]], \[FormalO]] == 0, \[FormalO]],Solve::ifun]]
+minStepsFormula = 
+	Replace[\[FormalO], 
+		First @ 
+			Quiet[
+				Solve[
+					D[naryCyclicTagStepCount[\[FormalS], \[FormalD], \[FormalT], \[FormalO]], \[FormalO]] == 
+						0, 
+					\[FormalO]],
+				Solve::ifun]]
 
 
-offsetImprove[tapeLength_Integer,states_Integer,radius:_Integer|_Rational]:=Round[minStepsFormula/.{\[FormalS]->states,\[FormalD]->cellularAutomatonDiameter[radius],\[FormalT]->tapeLength}]
+offsetImprove[tapeLength_Integer, states_Integer, radius : _Integer | _Rational] := 
+	Round[minStepsFormula /. 
+		{\[FormalS] -> states, \[FormalD] -> cellularAutomatonDiameter[radius], \[FormalT] -> tapeLength}]
 
 
 (* ::Section:: *)
@@ -99,7 +115,10 @@ gatesToInMultipleOutPart[gates_List][{_, in_List, out_}] :=
 	ResourceFunction["RaggedTranspose"][
 		{
 			ResourceFunction["PadRightToMinLength"][
-				Table[out, Count[#[[2]] & /@ gates, out, {2}]],
+				Table[out, 
+					Count[
+						#[[2]] & /@ gates, 
+						out, {2}]],
 				Length[in],
 				"extraOut"],
 			in

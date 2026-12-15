@@ -22,97 +22,98 @@ BeginPackage["EricJamesParfitt`CyclicTagCompiler`"];
 Begin["`Private`"];
 
 
-windowRulePart[rule_,radius:_Integer|_Rational,blocks_Integer][input_List]:=
+windowRulePart[rule_, radius : _Integer|_Rational, blocks_Integer][input_List]:=
 	input->Join[
-			CellularAutomaton[rule][input][[
-				Ceiling[radius]+1;;
-					blocks+Ceiling[radius]]],
-			input[[blocks+1;;]]]
+		CellularAutomaton[rule][input][[
+			Ceiling[radius]+1;;
+				blocks+Ceiling[radius]]],
+		input[[blocks+1 ;;]]]
 
 
-cAWindowRule[rule_,states_Integer,radius:_Integer|_Rational,blocks_Integer,skips_Integer]:=
-	{windowRulePart[rule,radius,blocks]/@
-		Tuples[Range[0,states-1],blocks+cellularAutomatonDiameter[radius]-1],skips}
+cAWindowRule[rule_, states_Integer, radius : _Integer | _Rational, blocks_Integer, skips_Integer]:=
+	{
+		windowRulePart[rule, radius, blocks] /@
+			Tuples[
+				Range[0, states - 1],
+				blocks + cellularAutomatonDiameter[radius] - 1],
+		skips}
 
 
-(* The function step that copies the last cell of a window to its first. *)
-cAWrapStep[states_Integer, diameter_Integer,blocks_Integer] :=
-	With[{pad=Max[blocks,diameter-1]},
+cAWrapStep[states_Integer, diameter_Integer, blocks_Integer] :=
+	With[{pad = Max[blocks, diameter - 1]},
 		{
-			{Replace[{Repeated[_,{pad}],y___} :> 
-				Join[{y}[[;;pad]],{y}]],
-			{}, 
-			2 pad}, pad}]
+			{
+				Replace[{Repeated[_, {pad}], y___} :> 
+					Join[{y}[[;; pad]], {y}]],
+				{}, 
+				2 pad},
+			pad}]
 
 
 Options[CellularAutomatonToObliviousRingMachineRule] = {"EdgeSync" -> False};
 
 
-CellularAutomatonToObliviousRingMachineRule[
-		rule_,
-		tapeLength : _Integer | None : None,
-		tapeStates_Integer : 2,
-		OptionsPattern[]] :=
-	With[{expandedRule = cellularAutomatonRuleExpand[rule]},
-		{states=maxStates[expandedRule, tapeStates]},
+CellularAutomatonToObliviousRingMachineRule[rule_, tapeLength : _Integer | None : None, tapeStates_Integer : 2, OptionsPattern[]] :=
+	With[
+		{expandedRule = cellularAutomatonRuleExpand[rule]},
+		{states = maxStates[expandedRule, tapeStates]},
 		{radius = ruleToRadius[expandedRule]},
-		{blocks=offsetImprove[tapeLength,states,radius]},
-		{windowRule = cAWindowRule[rule, states,radius,blocks,blocks]},
+		{blocks = offsetImprove[tapeLength, states, radius]},
+		{windowRule = cAWindowRule[rule, states, radius, blocks, blocks]},
 		If[
 			OptionValue["EdgeSync"],
-				{cAWrapStep[states,cellularAutomatonDiameter[radius],blocks],
-					Splice[Table[windowRule, Quotient[tapeLength,blocks]]],
-					cAWindowRule[rule, states,radius,blocks,Mod[tapeLength,blocks]]}
-					,
+				{
+					cAWrapStep[states, cellularAutomatonDiameter[radius], blocks],
+					Splice @ Table[windowRule, Quotient[tapeLength, blocks]],
+					cAWindowRule[rule, states, radius, blocks, Mod[tapeLength, blocks]]}
+				,
 				{windowRule}]]
 
 
 Options[CellularAutomatonToObliviousRingMachineInit] = Options[CellularAutomatonToObliviousRingMachineRule];
 
 
-CellularAutomatonToObliviousRingMachineInit[
-		init : {___Integer},
-		states_Integer:2,
-		r : _Rational | _Integer : 1,
-		OptionsPattern[]] :=
-	With[{blocks=offsetImprove[Length[init],Max[init+1,states],r]},
+CellularAutomatonToObliviousRingMachineInit[init : {___Integer}, states_Integer : 2, r : _Rational | _Integer : 1, OptionsPattern[]] :=
+	With[{blocks = 
+		offsetImprove[Length[init], 
+			Max[init + 1, states], r]},
 	If[
 		OptionValue["EdgeSync"],
-		ArrayPad[init,{Max[blocks,cellularAutomatonDiameter[r]-1],0}],
-		CenterArray[init,Ceiling[Length[init],blocks]]]]
+		ArrayPad[init,
+			{0,
+				Max[blocks, cellularAutomatonDiameter[r] - 1]}],
+		CenterArray[init, 
+			Ceiling[Length[init], blocks]]]]
 
 
 Options[CellularAutomatonToObliviousRingMachineSteps] = Options[CellularAutomatonToObliviousRingMachineRule];
 
 
-(* One cellular automaton step is one sweep of the ring machine around its tape. *)
-CellularAutomatonToObliviousRingMachineSteps[
-		steps_Integer?NonNegative,
-		tapeLength_Integer?NonNegative,
-		states_Integer:2,
-		r : _Rational | _Integer : 1,
+CellularAutomatonToObliviousRingMachineSteps[steps_Integer?NonNegative, tapeLength_Integer?NonNegative, states_Integer : 2, r : _Rational | _Integer : 1, 
 		OptionsPattern[]] :=
-	With[{blocks = offsetImprove[tapeLength,states,r]},
-	steps If[OptionValue["EdgeSync"],Quotient[tapeLength,blocks] + 2,Ceiling[tapeLength,blocks]/blocks]]
+	With[{blocks = offsetImprove[tapeLength, states, r]},
+		steps *
+			If[OptionValue["EdgeSync"], 
+				Quotient[tapeLength, blocks] + 2,
+				Ceiling[tapeLength, blocks] / blocks]]
 
 
 Options[DecodeObliviousRingMachineToCellularAutomaton] = Options[CellularAutomatonToObliviousRingMachineRule];
 
 
-DecodeObliviousRingMachineToCellularAutomaton[
-		history : {___List},
-		states_Integer:2,
-		r : _Rational | _Integer : 1,
-		cATapeLength_:Missing["NotAvailable"],
+DecodeObliviousRingMachineToCellularAutomaton[history : {___List}, states_Integer : 2, r : _Rational | _Integer : 1, cATapeLength_ : Missing["NotAvailable"],
 		OptionsPattern[]] :=
-	With[{blocks=offsetImprove[cATapeLength,states,r]},
+	With[{blocks = offsetImprove[cATapeLength, states, r]},
 		{
 			diameter = cellularAutomatonDiameter[r],
 			sweeps = 
-				history[[;; ;; If[OptionValue["EdgeSync"],Quotient[cATapeLength,blocks] + 2,Length@First[history]/blocks]]]},
+				history[[;; ;; 
+					If[OptionValue["EdgeSync"],
+						Quotient[cATapeLength, blocks] + 2,
+						Length @ First[history] / blocks]]]},
 		If[OptionValue["EdgeSync"],
 			ResourceFunction["ArraySkew"][
-				sweeps[[All, Max[blocks,diameter-1]+1 ;;]],
+				sweeps[[All, Max[blocks, diameter - 1] + 1 ;;]],
 				Ceiling[r]],
 			sweeps]]
 
