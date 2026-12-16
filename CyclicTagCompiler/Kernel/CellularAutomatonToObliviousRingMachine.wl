@@ -115,7 +115,14 @@ DecodeObliviousRingMachineToCellularAutomaton[history : {___List}, states_Intege
 			ResourceFunction["ArraySkew"][
 				sweeps[[All, Max[blocks, diameter - 1] + 1 ;;]],
 				Ceiling[r]],
-			sweeps]]
+			MapIndexed[
+				#1[[;; -((diameter - 1) (First[#2] - 1) + 1)]] &,
+				sweeps[[1 ;; 
+					UpTo[
+						Quotient[
+								Length[First[history]] - 1, 
+								diameter - 1] + 
+							1]]]]]]
 
 
 End[];
